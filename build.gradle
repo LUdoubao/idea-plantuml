@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.github.ideaplantuml'
-version = '0.1.0'
+version = '0.2.0'
 
 allprojects {
     def outputRoot = providers.gradleProperty('buildOutputRoot')
@@ -52,7 +52,8 @@ intellijPlatform {
 
 tasks.named('buildPlugin') {
     dependsOn ':renderer:jar'
-    from(project(':renderer').layout.buildDirectory.file("libs/idea-plantuml-renderer-${version}.jar")) { into 'renderer' }
+    // 渲染器在插件内使用稳定分发名 renderer.jar，客户端不再硬编码版本号。
+    from(project(':renderer').layout.buildDirectory.file('libs/renderer.jar')) { into 'renderer' }
     from(providers.gradleProperty('plantumlJar')) {
         into 'renderer'
         rename { 'plantuml-asl.jar' }

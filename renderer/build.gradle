@@ -17,5 +17,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('jar') {
     archiveBaseName = 'idea-plantuml-renderer'
+    // 固定归档名，保证插件 ZIP 内的渲染器路径不随版本变化。
+    archiveFileName = 'renderer.jar'
     manifest { attributes 'Main-Class': 'com.github.ideaplantuml.renderer.RendererMain' }
 }
