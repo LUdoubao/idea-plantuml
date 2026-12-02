@@ -1,0 +1,63 @@
+plugins {
+    id 'java'
+    id 'org.jetbrains.intellij.platform' version '2.10.5'
+}
+
+group = 'com.github.ideaplantuml'
+version = '0.1.0'
+
+allprojects {
+    def outputRoot = providers.gradleProperty('buildOutputRoot')
+    if (outputRoot.isPresent()) {
+        layout.buildDirectory.set(file("${outputRoot.get()}/${project == rootProject ? 'plugin' : project.name}"))
+    }
+}
+
+repositories {
+    mavenCentral()
+    intellijPlatform { defaultRepositories() }
+}
+
+dependencies {
+    intellijPlatform {
+        def sdk = providers.gradleProperty('ideaSdk')
+        if (sdk.isPresent()) {
+            local(sdk.get())
+        } else {
+            intellijIdeaCommunity('2024.2.4')
+        }
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release.set(17)
+}
+
+intellijPlatform {
+    buildSearchableOptions = false
+    instrumentCode = false
+    pluginConfiguration {
+        ideaVersion {
+            sinceBuild = '242.23726.103'
+            untilBuild = '242.23726.103'
+        }
+    }
+}
+
+tasks.named('buildPlugin') {
+    dependsOn ':renderer:jar'
+    from(project(':renderer').layout.buildDirectory.file("libs/idea-plantuml-renderer-${version}.jar")) { into 'renderer' }
+    from(providers.gradleProperty('plantumlJar')) {
+        into 'renderer'
+        rename { 'plantuml-asl.jar' }
+    }
+    from('renderer/THIRD-PARTY-NOTICES.txt') { into 'renderer' }
+    // 上游分发声明从固定提交副本复制，避免重新编写而遗漏资源许可。
+    from(providers.gradleProperty('engineNoticesDir')) { into 'renderer/licenses' }
+}

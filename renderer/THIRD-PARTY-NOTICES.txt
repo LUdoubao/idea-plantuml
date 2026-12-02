@@ -1,0 +1,31 @@
+Third-party distribution notices
+
+PlantUML ASL
+Version: 1.2026.11beta1
+Source commit: c3b7f13f83110e128055d6d654c467c94f59f3da
+Upstream source: https://github.com/plantuml/plantuml
+Bundled file: renderer/plantuml-asl.jar
+SHA-256: 73263f2535e793312d3f5139439cc91f7424c85ce3d7a1190fa618f8a6f4fb5d
+Built from the unchanged fixed-commit source using the upstream ASL license
+variant and Java release 11. The upstream ASL header and attribution list
+are retained in licenses/plantuml-asl-license.txt. Apache License 2.0 is
+included in licenses/Apache-2.0.txt. No standalone upstream NOTICE was found.
+The renderer uses the in-process Smetana layout for class diagrams.
+
+OpenPDF (vendored within the PlantUML ASL JAR)
+The upstream component declares MPL-2.0 OR LGPL-2.1+; this distribution
+chooses MPL-2.0. The declaration and full MPL 2.0 license are included in
+licenses/OpenPDF-license-declaration.txt and licenses/MPL-2.0.txt.
+Corresponding unmodified covered source is available in the PlantUML
+source repository at the exact commit above, under src/main/java/org/openpdf.
+Recipients may obtain and modify that source under the MPL 2.0 terms.
+No additional restriction is imposed on the MPL-covered source.
+
+Resource notices
+All bundled resources are retained unchanged in the engine JAR, including
+Adobe AFM font Copyright, Notice and trademark fields; theme attribution
+and embedded license text; standard-library, sprite and icon notices.
+The upstream ASL attribution includes OpenIconic, Archimate/Archi,
+AWS-PlantUML, plantuml-icon-font-sprites, ASCIIMathML, CafeUndZopfli,
+Brotli, PlantUML themes and Twemoji. See the retained ASL header and the
+individual resources inside the JAR for their applicable notices.

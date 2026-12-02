@@ -1,0 +1,7 @@
+.gradle/
+.intellijPlatform/
+.idea/
+*.iml
+build/
+renderer/build/
+dist/

@@ -1,0 +1,12 @@
+<idea-plugin>
+    <id>com.github.ideaplantuml.livepreview</id>
+    <name>PlantUML Live Preview</name>
+    <version>0.1.0</version>
+    <vendor>idea-plantuml</vendor>
+    <description>Displays a live preview of self-contained PlantUML sequence and class diagrams beside the native text editor.</description>
+    <idea-version since-build="242.23726.103" until-build="242.23726.103"/>
+    <depends>com.intellij.modules.platform</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <fileEditorProvider implementation="com.github.ideaplantuml.PumlEditorProvider"/>
+    </extensions>
+</idea-plugin>

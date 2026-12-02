@@ -1,0 +1,21 @@
+plugins { id 'java' }
+
+group = rootProject.group
+version = rootProject.version
+
+def engine = providers.gradleProperty('plantumlJar')
+if (!engine.isPresent() || !file(engine.get()).isFile()) {
+    throw new GradleException('Pass -PplantumlJar=<absolute path to the fixed PlantUML ASL JAR>')
+}
+
+dependencies { compileOnly files(engine.get()) }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release.set(17)
+}
+
+tasks.named('jar') {
+    archiveBaseName = 'idea-plantuml-renderer'
+    manifest { attributes 'Main-Class': 'com.github.ideaplantuml.renderer.RendererMain' }
+}
