@@ -8,11 +8,15 @@ import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
+import java.awt.Point;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.ExecutorService;
@@ -80,12 +84,19 @@ final class PreviewCanvas extends JPanel {
     };
     private IntConsumer zoomReporter = percent -> {
     };
+    /** 是否处于左键拖动平移中；只在 EDT 读写，避免后台发布与手势交叉移动视口。 */
+    private boolean panning;
+    /** 左键按下的画布坐标，作为拖动位移的固定锚点，避免逐次累加造成跟手偏移。 */
+    private Point panAnchor;
+    /** 左键按下时的视口左上角位置，拖动时由该位置减去鼠标位移得到目标位置。 */
+    private Point panOrigin;
 
     PreviewCanvas() {
         setOpaque(true);
         setBackground(Color.WHITE);
         setFocusable(false);
         fitDebounce.setRepeats(false);
+        installPanning();
     }
 
     /** 状态栏回报；只接收固定文案，不携带源文档内容。 */
@@ -193,10 +204,144 @@ final class PreviewCanvas extends JPanel {
         }
     }
 
+    /**
+     * 安装左键拖动平移：同一个适配器同时作为鼠标监听与鼠标移动监听。
+     * 拖动只移动滚动视口，不调用 {@link #requestRender()}，因此不改变倍率、视图模式或渲染代次。
+     */
+    private void installPanning() {
+        MouseAdapter panGesture = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                // 只接受左键且内容确实溢出视口：空画布或无溢出的图形不进入拖动，避免无效手势抢占点击。
+                if (!SwingUtilities.isLeftMouseButton(event) || !canPan()) {
+                    return;
+                }
+                JViewport viewport = viewport();
+                if (viewport == null) {
+                    return;
+                }
+                panning = true;
+                panAnchor = event.getPoint();
+                panOrigin = viewport.getViewPosition();
+                // 按下即切为移动光标，向用户确认当前手势是平移而不是重新渲染或缩放。
+                setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent event) {
+                if (!panning) {
+                    return;
+                }
+                if (panAnchor == null || panOrigin == null) {
+                    // 锚点缺失说明拖动状态已被释放清理，直接退出而不是按无效坐标移动视口。
+                    panning = false;
+                    return;
+                }
+                panTo(panOrigin.x - (event.getX() - panAnchor.x),
+                        panOrigin.y - (event.getY() - panAnchor.y));
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                if (!SwingUtilities.isLeftMouseButton(event)) {
+                    return;
+                }
+                if (panning) {
+                    panning = false;
+                    panAnchor = null;
+                    panOrigin = null;
+                }
+                // 松手后按当前位置重新判定光标：溢出区域仍是手掌，移出或无溢出时恢复默认。
+                updatePanCursor(event.getPoint());
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                updatePanCursor(event.getPoint());
+            }
+
+            @Override
+            public void mouseEntered(MouseEvent event) {
+                updatePanCursor(event.getPoint());
+            }
+
+            @Override
+            public void mouseExited(MouseEvent event) {
+                // 拖出组件时左键仍按住，保留移动光标；否则移出即恢复默认，避免手掌残留在组件外。
+                if (!panning) {
+                    resetPanCursor();
+                }
+            }
+        };
+        addMouseListener(panGesture);
+        addMouseMotionListener(panGesture);
+    }
+
+    /**
+     * 是否可平移：存在已解析文档，且首选尺寸在任一方向大于视口可见范围。
+     * 适应宽度时横向通常不溢出，长图仍可纵向拖动；手动放大后两个方向都可能可拖动。
+     */
+    private boolean canPan() {
+        if (naturalWidth < 1 || naturalHeight < 1) {
+            return false;
+        }
+        JViewport viewport = viewport();
+        if (viewport == null) {
+            return false;
+        }
+        Dimension preferred = getPreferredSize();
+        Dimension extent = viewport.getExtentSize();
+        return preferred.width > extent.width || preferred.height > extent.height;
+    }
+
+    /**
+     * 按当前位置刷新手势光标：拖动中保持移动光标，可平移区域显示手掌，其余恢复默认。
+     * 光标只是交互提示，不参与布局、缩放或渲染判定。
+     */
+    private void updatePanCursor(Point point) {
+        if (panning) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+            return;
+        }
+        if (canPan() && point != null && contains(point)) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        } else {
+            resetPanCursor();
+        }
+    }
+
+    /** 恢复组件默认光标；释放或移出后避免残留手掌与移动样式。 */
+    private void resetPanCursor() {
+        setCursor(Cursor.getDefaultCursor());
+    }
+
+    /**
+     * 将视口移到目标位置，并按“首选尺寸 − 视口范围”对 X/Y 夹取，防止拖出空白。
+     * 夹取下限固定为 0，避免负坐标把图形拖离可视区域。
+     */
+    private void panTo(int x, int y) {
+        JViewport viewport = viewport();
+        if (viewport == null) {
+            return;
+        }
+        Dimension preferred = getPreferredSize();
+        Dimension extent = viewport.getExtentSize();
+        int maxX = Math.max(0, preferred.width - extent.width);
+        int maxY = Math.max(0, preferred.height - extent.height);
+        int clampedX = Math.max(0, Math.min(x, maxX));
+        int clampedY = Math.max(0, Math.min(y, maxY));
+        viewport.setViewPosition(new Point(clampedX, clampedY));
+    }
+
     /** 标签释放后拒绝新任务并丢弃执行器；已排队的后台结果由 generation 判定失效。 */
     void dispose() {
         disposed = true;
         fitDebounce.stop();
+        // 释放后组件不再接收鼠标事件，主动清理拖动状态与光标，避免旧锚点或手掌光标残留。
+        panning = false;
+        panAnchor = null;
+        panOrigin = null;
+        resetPanCursor();
         executor.shutdownNow();
         synchronized (renderLock) {
             queued = null;

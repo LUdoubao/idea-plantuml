@@ -1,5 +1,6 @@
 package com.github.ideaplantuml;
 
+import com.intellij.icons.AllIcons;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.event.DocumentEvent;
@@ -16,6 +17,7 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBUI;
 import org.jetbrains.annotations.NotNull;
 
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -39,15 +41,16 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
     private final PreviewRenderService service;
     private final JPanel panel = new JPanel(new BorderLayout());
     private final PreviewCanvas canvas = new PreviewCanvas();
+    /** 顶部工具栏状态：只显示“图标 + 短语”，完整消息保留在 tooltip，便于排障时读取全文。 */
     private final JBLabel status = new JBLabel("等待预览");
-    private final JButton zoomOut = toolButton("缩小", "缩小预览");
-    private final JButton zoomIn = toolButton("放大", "放大预览");
-    private final JButton actualSize = toolButton("100%", "恢复预览到 100%");
-    private final JButton fitWidth = toolButton("适应宽度", "按窗口宽度适应图形");
-    private final JButton exportPng = toolButton("导出 PNG", "导出当前图形为 PNG");
-    private final JButton exportSvg = toolButton("导出 SVG", "导出当前图形为 SVG");
+    private final JButton zoomOut = toolButton("缩小", AllIcons.General.ZoomOut, "缩小预览");
+    private final JButton zoomIn = toolButton("放大", AllIcons.General.ZoomIn, "放大预览");
+    private final JButton actualSize = toolButton("100%", AllIcons.General.ActualZoom, "恢复预览到 100%");
+    private final JButton fitWidth = toolButton("适应宽度", AllIcons.General.FitContent, "按窗口宽度适应图形");
+    private final JButton exportPng = toolButton("导出 PNG", AllIcons.General.Export, "导出当前图形为 PNG");
+    private final JButton exportSvg = toolButton("导出 SVG", AllIcons.General.Export, "导出当前图形为 SVG");
     private final JBLabel zoomLabel = new JBLabel("100%");
-    private final JButton cancelExport = toolButton("取消导出", "取消正在进行的导出");
+    private final JButton cancelExport = toolButton("取消导出", AllIcons.Actions.Cancel, "取消正在进行的导出");
     private final DiagramExportController exporter;
     private final PropertyChangeSupport properties = new PropertyChangeSupport(this);
     /** 跨线程读取，用于拒绝编辑、隐藏和释放后的旧结果。 */
@@ -80,25 +83,34 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
         this.service = project.getService(PreviewRenderService.class);
         this.exporter = new DiagramExportController(project, this, file, service);
         status.getAccessibleContext().setAccessibleName("PlantUML 预览状态");
+        // 图标与短语之间保持 4 像素，既不让短语显得松散，也避免文字贴住图标。
+        status.setIconTextGap(4);
         canvas.getAccessibleContext().setAccessibleName("PlantUML 图像预览");
         // 画布只回报固定文案和倍率，不把图形或文档内容带回工具栏。
-        canvas.setStatusReporter(this::setStatus);
+        canvas.setStatusReporter(this::setPreviewStatus);
         canvas.setZoomReporter(percent -> {
             zoomLabel.setText(percent + "%");
             updateZoomButtons();
         });
         panel.add(createToolbar(), BorderLayout.NORTH);
         panel.add(createScrollPane(), BorderLayout.CENTER);
-        panel.add(status, BorderLayout.SOUTH);
         panel.addHierarchyListener(hierarchy);
+        // 布局建立后再写入初始状态，保证首次显示的图标与短语来自同一映射入口。
+        setPreviewStatus("等待预览");
         updateZoomButtons();
     }
 
-    /** 工具栏顺序固定：缩小、倍率、放大、100%、适应宽度、导出 PNG、导出 SVG；导出中显示取消。 */
+    /**
+     * 工具栏顺序固定：缩小、倍率、放大、100%、适应宽度、导出 PNG、导出 SVG；导出中显示取消。
+     * 按钮行占据中间区域并在空间不足时换行，状态固定在最右侧，避免窄分栏下遮挡按钮。
+     */
     private JComponent createToolbar() {
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel toolbar = new JPanel(new BorderLayout());
         toolbar.setOpaque(false);
         toolbar.setBorder(JBUI.Borders.empty(2, 4));
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        buttons.setOpaque(false);
         zoomLabel.setHorizontalAlignment(JBLabel.CENTER);
         zoomLabel.setPreferredSize(new Dimension(52, zoomLabel.getPreferredSize().height));
         zoomLabel.getAccessibleContext().setAccessibleName("PlantUML 预览倍率");
@@ -114,14 +126,19 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
         exportSvg.addActionListener(event -> exporter.export(RendererClient.Format.SVG));
         cancelExport.addActionListener(event -> exporter.cancel());
         cancelExport.setVisible(false);
-        toolbar.add(zoomOut);
-        toolbar.add(zoomLabel);
-        toolbar.add(zoomIn);
-        toolbar.add(actualSize);
-        toolbar.add(fitWidth);
-        toolbar.add(exportPng);
-        toolbar.add(exportSvg);
-        toolbar.add(cancelExport);
+        buttons.add(zoomOut);
+        buttons.add(zoomLabel);
+        buttons.add(zoomIn);
+        buttons.add(actualSize);
+        buttons.add(fitWidth);
+        buttons.add(exportPng);
+        buttons.add(exportSvg);
+        buttons.add(cancelExport);
+
+        toolbar.add(buttons, BorderLayout.CENTER);
+        // 状态贴右侧留出内边距，导出按钮切换（取消导出可见）时不会与状态文字相贴。
+        status.setBorder(JBUI.Borders.empty(0, 8, 0, 4));
+        toolbar.add(status, BorderLayout.EAST);
         return toolbar;
     }
 
@@ -136,9 +153,15 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
         return scroll;
     }
 
-    /** 创建平台风格工具栏按钮，并带中文无障碍名称。 */
-    private static JButton toolButton(String text, String accessibleName) {
-        JButton button = new JButton(text);
+    /**
+     * 创建平台风格工具栏按钮：文字、平台图标与中文无障碍名称同时设置。
+     *
+     * @param text           按钮显示文字，保持原有中文标签
+     * @param icon           平台编译期图标常量，不新增资源文件
+     * @param accessibleName 读屏名称，与显示文字分离，保留原有语义
+     */
+    private static JButton toolButton(String text, Icon icon, String accessibleName) {
+        JButton button = new JButton(text, icon);
         button.putClientProperty("JButton.buttonType", "toolbar");
         button.setFocusable(false);
         button.getAccessibleContext().setAccessibleName(accessibleName);
@@ -193,7 +216,7 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
         return document;
     }
 
-    /** 失败保留最后成功图，状态栏只展示固定错误文本而不回显源文档。 */
+    /** 失败保留最后成功图，右上角状态只展示固定短语与图标，不回显源文档。 */
     void publish(long expected, byte[] svg, String error) {
         ApplicationManager.getApplication().assertIsDispatchThread();
         if (!accepts(expected)) {
@@ -203,16 +226,68 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
             hasImage = true;
             canvas.setSvg(svg);
             // 解析与高清绘制在后台完成，画布成功后会回报“预览已更新”。
-            status.setText("正在生成高清预览…");
+            setPreviewStatus("正在生成高清预览…");
             updateZoomButtons();
         } else {
-            status.setText((hasImage ? "上次结果 · " : "") + error);
+            setPreviewStatus((hasImage ? "上次结果 · " : "") + error);
         }
     }
 
-    /** 更新工具栏状态提示；导出流程与画布共用该出口。 */
+    /**
+     * 预览状态出口：画布回报和预览发布都经此入口，把原始消息映射为固定短语与图标。
+     * 原始消息完整写入 tooltip，状态短语只影响展示，不改变任何预览或导出语义。
+     *
+     * @param message 预览侧原始消息；为 null 时忽略，避免把空值当作错误
+     */
+    void setPreviewStatus(String message) {
+        if (message == null) {
+            return;
+        }
+        if (message.startsWith("上次结果 · ")) {
+            applyStatus(AllIcons.General.Warning, "上次结果", message);
+        } else if ("等待预览".equals(message)) {
+            applyStatus(AllIcons.General.Information, "等待预览", message);
+        } else if ("正在生成高清预览…".equals(message)) {
+            applyStatus(AllIcons.General.Refresh, "生成中", message);
+        } else if ("预览已更新".equals(message)) {
+            applyStatus(AllIcons.General.InspectionsOK, "已更新", message);
+        } else if ("预览分辨率受限".equals(message)) {
+            applyStatus(AllIcons.General.InspectionsWarning, "分辨率受限", message);
+        } else {
+            // 未识别的新消息落到固定兜底短语，tooltip 仍保留原文，避免状态栏出现长错误文本。
+            applyStatus(AllIcons.General.InspectionsError, "预览失败", message);
+        }
+    }
+
+    /**
+     * 导出状态出口；签名保持不变，供 {@code DiagramExportController} 直接调用。
+     * 导出消息与预览消息分开映射，防止两边共用同一套短语导致语义混淆。
+     *
+     * @param message 导出侧原始消息，完整保留在 tooltip
+     */
     void setStatus(String message) {
-        status.setText(message);
+        if (message == null) {
+            return;
+        }
+        if ("正在取消导出…".equals(message)) {
+            applyStatus(AllIcons.Actions.Cancel, "取消中", message);
+        } else if (message.startsWith("导出完成：")) {
+            applyStatus(AllIcons.General.InspectionsOK, "已导出", message);
+        } else if (message.contains("已取消")) {
+            applyStatus(AllIcons.Actions.Cancel, "已取消", message);
+        } else {
+            applyStatus(AllIcons.General.InspectionsError, "导出失败", message);
+        }
+    }
+
+    /**
+     * 统一写入右上角状态：图标在左、短语在右，tooltip 与读屏名称仍指向完整原文。
+     * tooltip 不随短语裁剪，确保导出失败等场景仍能读取具体文件名或错误原因。
+     */
+    private void applyStatus(Icon icon, String phrase, String message) {
+        status.setIcon(icon);
+        status.setText(phrase);
+        status.setToolTipText(message);
     }
 
     /** 导出开始或结束时切换可见按钮；导出存续期间禁用重复导出。 */
@@ -226,13 +301,13 @@ public final class PumlPreviewEditor extends UserDataHolderBase implements FileE
         panel.revalidate();
     }
 
-    /** 导出结束后恢复按钮并发布固定结果文案；标签已释放时不再触碰界面。 */
+    /** 导出结束后恢复按钮并发布固定短语；标签已释放时不再触碰界面。 */
     void exportFinished(boolean success, String message) {
         if (disposed) {
             return;
         }
         setExportState(false);
-        status.setText(message);
+        setStatus(message);
         if (success) {
             hasImage = hasImage || canvas.hasDocument();
         }
