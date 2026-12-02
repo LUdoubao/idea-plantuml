@@ -73,7 +73,6 @@ final class PreviewCanvas extends JPanel {
     private CacheKey cacheKey;
     private Mode mode = Mode.FIT_WIDTH;
     private double zoom = 1.0;
-    private long appliedRevision = -1;
     private long viewGeneration;
     private RenderRequest queued;
     private boolean rendering;
@@ -86,7 +85,7 @@ final class PreviewCanvas extends JPanel {
     };
     /** 是否处于左键拖动平移中；只在 EDT 读写，避免后台发布与手势交叉移动视口。 */
     private boolean panning;
-    /** 左键按下的画布坐标，作为拖动位移的固定锚点，避免逐次累加造成跟手偏移。 */
+    /** 左键按下时的屏幕坐标（逻辑像素），作为不随画布平移变化的拖动锚点。 */
     private Point panAnchor;
     /** 左键按下时的视口左上角位置，拖动时由该位置减去鼠标位移得到目标位置。 */
     private Point panOrigin;
@@ -221,7 +220,7 @@ final class PreviewCanvas extends JPanel {
                     return;
                 }
                 panning = true;
-                panAnchor = event.getPoint();
+                panAnchor = event.getLocationOnScreen();
                 panOrigin = viewport.getViewPosition();
                 // 按下即切为移动光标，向用户确认当前手势是平移而不是重新渲染或缩放。
                 setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
@@ -237,8 +236,9 @@ final class PreviewCanvas extends JPanel {
                     panning = false;
                     return;
                 }
-                panTo(panOrigin.x - (event.getX() - panAnchor.x),
-                        panOrigin.y - (event.getY() - panAnchor.y));
+                Point current = event.getLocationOnScreen();
+                panTo(panOrigin.x - (current.x - panAnchor.x),
+                        panOrigin.y - (current.y - panAnchor.y));
             }
 
             @Override
@@ -532,8 +532,6 @@ final class PreviewCanvas extends JPanel {
             documentRevision = request.revision();
             naturalWidth = width;
             naturalHeight = height;
-            boolean newDocument = appliedRevision != request.revision();
-            appliedRevision = request.revision();
             if (image != null) {
                 cache = image;
                 cacheKey = new CacheKey(request.revision(), targetZoom, request.deviceScale());
@@ -542,15 +540,10 @@ final class PreviewCanvas extends JPanel {
                 statusReporter.accept(downsampled ? "预览分辨率受限" : "预览已更新");
                 zoomReporter.accept(zoomPercent());
             }
+            // 由视口布局保留现有滚动位置，仅在超出新的滚动范围时夹取到边界。
             updatePreferredSize();
             revalidate();
             repaint();
-            if (newDocument) {
-                JViewport viewport = viewport();
-                if (viewport != null) {
-                    viewport.setViewPosition(new java.awt.Point(0, 0));
-                }
-            }
         }, ModalityState.any());
     }
 

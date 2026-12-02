@@ -5,3 +5,5 @@
 build/
 renderer/build/
 dist/
+/.agent-workflow/
+/tmp

@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.github.ideaplantuml.livepreview</id>
     <name>PlantUML Live Preview</name>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <vendor>idea-plantuml</vendor>
     <description>Displays a live preview of self-contained PlantUML sequence and class diagrams beside the native text editor, with fit-width zoom and SVG/PNG export.</description>
     <idea-version since-build="242.23726.103" until-build="242.23726.103"/>
